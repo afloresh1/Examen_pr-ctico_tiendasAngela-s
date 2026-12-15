@@ -1,0 +1,16 @@
+name: Tarea
+description: Registrar trabajo del sprint
+title: "[Tarea] "
+body:
+  - type: input
+    id: historia
+    attributes:
+      label: Historia asociada
+    validations:
+      required: true
+  - type: textarea
+    id: alcance
+    attributes:
+      label: Alcance y evidencia esperada
+    validations:
+      required: true

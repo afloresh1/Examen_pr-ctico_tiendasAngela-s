@@ -1,0 +1,141 @@
+<ang-feedback [error]="error" [notice]="notice" [busy]="busy"/>
+@switch (section()) {
+  @case ('products') {
+    <form class="toolbar card" (ngSubmit)="load()">
+      <label>Puesto<select name="place" [(ngModel)]="filters.location_id"><option value="">Todos</option>@for (p of places; track p.id) {<option [value]="p.id">{{p.name}}</option>}</select></label>
+      <label class="grow">Prenda o código<input name="q" type="search" [(ngModel)]="filters.q"></label>
+      <label>Categoría<input name="category" [(ngModel)]="filters.category"></label><label>Talla<input name="size" [(ngModel)]="filters.size"></label><label>Color<input name="color" [(ngModel)]="filters.color"></label>
+      <button class="soft" [disabled]="busy">Filtrar</button><button type="button" class="button" (click)="editProduct()" [disabled]="busy">Nueva prenda</button>
+    </form>
+    @if (showForm) {
+      <form class="card stack" (ngSubmit)="saveProduct()">
+        <div class="section-row"><h2>{{editing?'Editar prenda':'Nueva prenda'}}</h2><button type="button" class="soft" (click)="showForm=false">Cerrar</button></div>
+        <div class="fields">
+          <label>Código SKU<input [(ngModel)]="product['sku']" name="sku" maxlength="40" required></label>
+          <label>Nombre<input [(ngModel)]="product['name']" name="name" maxlength="120" required></label>
+          @for (a of attributes; track a[0]) {
+            <label>{{a[1]}}<input [name]="a[0]" [attr.list]="'suggestions-'+a[0]" [required]="['category','size','color'].includes(a[0])" [(ngModel)]="product[a[0]]"></label>
+            <datalist [id]="'suggestions-'+a[0]">@for (opt of options; track opt['id']) { @if (opt['kind']===a[0] && opt['active']) {<option [value]="opt['name']"></option>} }</datalist>
+          }
+          <label>Precio (S/)<input type="number" min=".01" step=".01" name="price" required [(ngModel)]="product['price']"></label>
+          <label>Costo (S/)<input type="number" min="0" step=".01" name="cost" required [(ngModel)]="product['cost']"></label>
+          <label>Precio mínimo manual (S/)<input type="number" min=".01" step=".01" name="min" [(ngModel)]="product['min_price']"></label>
+          <label>Precio máximo manual (S/)<input type="number" min=".01" step=".01" name="max" [(ngModel)]="product['max_price']"></label>
+          <label>Promoción (%)<input type="number" name="promo" min="0" max="95" [(ngModel)]="product['promo_percent']" required></label>
+          <label>Alerta desde (unidades)<input type="number" name="threshold" min="0" max="65535" [(ngModel)]="product['threshold']" required></label>
+          <label class="wide">Descripción<textarea name="description" maxlength="1000" [(ngModel)]="product['description']"></textarea></label>
+          <label>URL HTTPS de la imagen<input type="text" placeholder="https://…" name="image" [(ngModel)]="product['image']"></label>
+          <label>Imagen del dispositivo<input type="file" accept="image/jpeg,image/png,image/webp" (change)="fileSelected($event)"></label>
+        </div>
+        <div class="actions">
+          <label class="check"><input type="checkbox" name="active" [(ngModel)]="product['active']"> Activa</label>
+          <label class="check"><input type="checkbox" name="public" [(ngModel)]="product['public']"> Visible en la colección</label>
+          <label class="check"><input type="checkbox" name="featured" [(ngModel)]="product['featured_size']"> Talla prioritaria</label>
+        </div>
+        <h3>Proveedores vinculados</h3>
+        @for (link of associations; track $index; let idx=$index) {
+          <div class="toolbar">
+            <label>Proveedor<select [name]="'provider'+idx" [(ngModel)]="link['id']" required><option [ngValue]="null" disabled>Seleccionar</option>@for (p of providers; track p['id']) {<option [ngValue]="p['id']">{{p['name']}}</option>}</select></label>
+            <label>Costo de adquisición (S/)<input [name]="'acquisition'+idx" type="number" min="0" step=".01" [(ngModel)]="link['acquisition_cost']" required></label>
+            <button class="soft" type="button" (click)="associations.splice(idx,1)">Quitar</button>
+          </div>
+        }
+        <div class="actions"><button class="soft" type="button" (click)="associations.push({id:null,acquisition_cost:0})">Vincular proveedor</button><button class="button" [disabled]="busy">Guardar prenda</button></div>
+      </form>
+    }
+    @if (archiveId) {
+      <div class="card section-row"><p>¿Archivar la prenda #{{archiveId}}? Puedes reactivarla editando su estado.</p>
+        <div class="actions"><button class="soft" (click)="archiveId=0">Volver</button><button class="button" [disabled]="busy" (click)="archive(archiveId)">Confirmar eliminación</button></div></div>
+    }
+    <div class="card table-wrap"><table><thead><tr><th>Prenda</th><th>Variante</th><th>Precio</th><th>Estado</th><th>Acciones</th></tr></thead>
+      <tbody>@for (p of grid?.data ?? []; track p['id']) {
+        <tr><td><div class="table-product">@if(p['image']) {<img class="thumb" [src]="p['image']" [alt]="p['name']" referrerpolicy="no-referrer">}
+          <div>{{p['name']}}<small>{{p['sku']}} · ID {{p['id']}}</small></div></div></td>
+          <td>{{p['category']}} · {{p['size']}} · {{p['color']}}</td><td>{{money(p['price'])}}</td>
+          <td>{{p['active'] ? 'Activa' : 'Archivada'}}<small>{{p['public'] ? 'Colección pública' : 'Solo personal'}}</small></td>
+          <td><div class="actions"><button class="soft" (click)="editProduct(p)">Editar</button><button class="soft" (click)="editProduct(p,true)">Duplicar</button>@if(p['active']) {<button class="soft" (click)="archiveId=p['id']">Eliminar</button>}</div></td></tr>
+      } @empty {<tr><td colspan="5">Sin prendas.</td></tr>}</tbody></table><ang-pages [page]="grid" (change)="load($event)"/></div>
+  }
+  @case ('appearance') {
+    @if (settings; as s) {
+      <form class="card stack bounded" (ngSubmit)="saveSettings()">
+        <label>Nombre de la tienda<input name="name" maxlength="100" required [(ngModel)]="s['name']"></label>
+        <label>Título de portada<input name="headline" maxlength="120" required [(ngModel)]="s['headline']"></label>
+        <label>Texto de bienvenida<textarea name="welcome" maxlength="220" required [(ngModel)]="s['welcome']"></textarea></label>
+        <label>Color de acento<input name="accent" type="color" [(ngModel)]="s['accent']"></label>
+        <label>URL HTTPS de la portada<input name="cover" maxlength="1000" [(ngModel)]="s['cover']"></label>
+        <label>Portada del dispositivo<input type="file" accept="image/jpeg,image/png,image/webp" (change)="fileSelected($event)"></label>
+        <div class="fields">
+          <label>Plazo de corrección (minutos)<input type="number" name="minutes" min="1" max="1440" required [(ngModel)]="s['correction_minutes']"></label>
+          <label>Alerta sin ventas (días)<input type="number" name="days" min="1" max="365" required [(ngModel)]="s['stagnant_days']"></label>
+        </div>
+        <button class="button" [disabled]="busy">Guardar cambios</button>
+      </form>
+    }
+  }
+  @case ('config') {
+    <div class="card toolbar">
+      <label>Configuración<select [ngModel]="lookup" (ngModelChange)="switchResource($event)">@for (item of resources; track item[0]) {<option [value]="item[0]">{{item[1]}}</option>}</select></label>
+      <button class="button" (click)="editLookup()" [disabled]="busy">Nuevo registro</button>
+    </div>
+    @if (showForm) {
+      <form class="card stack" (ngSubmit)="saveLookup()">
+        <div class="section-row"><h2>{{editing?'Editar registro':'Nuevo registro'}}</h2><button type="button" class="soft" (click)="showForm=false">Cerrar</button></div>
+        <div class="fields">
+          <label>Nombre<input name="name" required [(ngModel)]="item['name']"></label>
+          @switch (lookup) {
+            @case ('locations') {<label>Dirección<input name="address" [(ngModel)]="item['address']"></label><label>Visor HTTPS de cámara<input name="camera" [(ngModel)]="item['camera_url']"></label>}
+            @case ('payments') {<label class="check"><input name="cash" type="checkbox" [(ngModel)]="item['cash']"> Afecta al efectivo en caja</label>}
+            @case ('providers') {<label>Documento<input name="document" [(ngModel)]="item['document']"></label><label>Contacto<input name="contact" [(ngModel)]="item['contact']"></label><label>Notas<textarea name="notes" [(ngModel)]="item['notes']"></textarea></label>}
+            @case ('attributes') {<label>Tipo<select name="kind" [(ngModel)]="item['kind']">@for (attr of attributes; track attr[0]) {<option [value]="attr[0]">{{attr[1]}}</option>}</select></label>}
+            @case ('roles') {
+              <fieldset><legend>Permisos del rol</legend>@for (p of permissions; track p[0]) {
+                <label class="check"><input type="checkbox" [checked]="item['permissions'].includes(p[0])" (change)="toggle(item['permissions'],p[0],$any($event.target).checked)"> {{p[1]}}</label>
+              }</fieldset>
+            }
+          }
+          <label class="check"><input name="active" type="checkbox" [(ngModel)]="item['active']"> Activo</label>
+        </div>
+        <button class="button" [disabled]="busy">Guardar registro</button>
+      </form>
+    }
+    <div class="card table-wrap"><table><thead><tr><th>Nombre</th><th>Detalle</th><th>Estado</th><th></th></tr></thead>
+      <tbody>@for (row of rows; track row['id']) {
+        <tr><td>{{row['name']}}</td><td>{{attributeName[row['kind']] || row['address'] || row['contact'] || (row['cash'] ? 'Efectivo' : '—')}}</td>
+          <td>{{row['active']?'Activo':'Inactivo'}}</td><td><button type="button" class="soft" (click)="editLookup(row)">Editar</button></td></tr>
+      } @empty {<tr><td colspan="4">Sin registros.</td></tr>}</tbody></table></div>
+  }
+  @case ('staff') {
+    <form class="toolbar card" (ngSubmit)="load()">
+      <label>Puesto<select name="station" [(ngModel)]="filters.location_id"><option value="">Todos</option>@for (p of stations; track p['id']) {<option [value]="p['id']">{{p['name']}}</option>}</select></label>
+      <label class="grow">Nombre o correo<input name="search" type="search" [(ngModel)]="filters.q"></label>
+      <button class="soft" [disabled]="busy">Filtrar</button><button class="button" type="button" (click)="editStaff()">Crear cuenta</button>
+    </form>
+    @if (temporary) {
+      <div class="card section-row"><p>Contraseña temporal <strong>{{temporary}}</strong></p><button class="soft" type="button" (click)="temporary=''">Ocultar</button></div>
+    }
+    @if (showForm) {
+      <form class="card stack" (ngSubmit)="saveStaff()">
+        <div class="section-row"><h2>{{editing?'Editar cuenta':'Crear cuenta'}}</h2><button class="soft" type="button" (click)="showForm=false">Cerrar</button></div>
+        <div class="fields">
+          <label>Nombre<input name="staffName" [(ngModel)]="staff['name']" required></label>
+          <label>Correo de acceso<input type="email" name="staffEmail" [(ngModel)]="staff['email']" required></label>
+          <label>Tipo de cuenta<select name="role" [(ngModel)]="staff['role']"><option value="seller">Ventas</option><option value="admin">Administración</option></select></label>
+          @if (staff['role']==='seller') {
+            <label>Rol de ventas<select name="sellerRole" [(ngModel)]="staff['role_id']" required>@for (r of saleRoles; track r['id']) {<option [ngValue]="r['id']" [disabled]="!r['active']">{{r['name']}}</option>}</select></label>
+            <fieldset><legend>Puestos autorizados</legend>
+              @for(p of stations;track p['id']) {<label class="check"><input type="checkbox" [checked]="staff['locations'].includes(p['id'])"
+                (change)="toggle(staff['locations'],p['id'],$any($event.target).checked)"> {{p['name']}}{{p['active']?'':' (inactivo)'}}</label>}
+            </fieldset>
+          }
+          <label class="check"><input type="checkbox" name="staffActive" [(ngModel)]="staff['active']"> Cuenta activa</label>
+          @if (editing) {<label class="check"><input type="checkbox" name="resetPassword" [(ngModel)]="staff['reset_password']"> Generar nueva contraseña temporal</label>}
+        </div><button class="button" [disabled]="busy">Guardar cuenta</button>
+      </form>
+    }
+    <div class="card table-wrap"><table><thead><tr><th>Trabajador</th><th>Correo</th><th>Tipo</th><th>Estado</th><th></th></tr></thead>
+      <tbody>@for (u of rows; track u['id']) {
+        <tr><td>{{u['name']}}</td><td>{{u['email']}}</td><td>{{roles[u['role']]}}</td><td>{{u['active']?'Activa':'Desactivada'}}</td><td><button class="soft" type="button" (click)="editStaff(u)">Editar</button></td></tr>
+      } @empty {<tr><td colspan="5">Sin cuentas de trabajadores.</td></tr>}</tbody></table></div>
+  }
+}

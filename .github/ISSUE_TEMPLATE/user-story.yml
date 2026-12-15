@@ -1,0 +1,16 @@
+name: Historia de usuario
+description: Una necesidad de la tienda
+body:
+  - type: textarea
+    id: historia
+    attributes:
+      label: Historia
+      placeholder: Como vendedora, quiero...
+    validations:
+      required: true
+  - type: textarea
+    id: prueba
+    attributes:
+      label: Cómo se comprueba
+    validations:
+      required: true

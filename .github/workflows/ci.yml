@@ -1,0 +1,25 @@
+name: Compilación y sintaxis
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Compilar Angular
+        working-directory: src/frontend
+        run: npm ci && npm run build
+      - name: Revisar PHP
+        run: |
+          docker run --rm -v "$PWD/src/backend:/app:ro" php:8.4-cli-bookworm \
+            sh -ec 'find /app -name "*.php" -print0 | xargs -0 -n1 php -l'

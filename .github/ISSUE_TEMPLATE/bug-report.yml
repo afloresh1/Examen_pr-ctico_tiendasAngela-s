@@ -1,0 +1,20 @@
+name: Informe de error
+description: Informar un fallo reproducible
+title: "[Error] "
+body:
+  - type: textarea
+    id: reproduccion
+    attributes:
+      label: Pasos para reproducir
+    validations:
+      required: true
+  - type: textarea
+    id: resultado
+    attributes:
+      label: Resultado esperado y resultado observado
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión o commit

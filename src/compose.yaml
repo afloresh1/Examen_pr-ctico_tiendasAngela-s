@@ -1,0 +1,89 @@
+name: angela
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: angela
+      MYSQL_USER: angela
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Copia .env.example a .env y configura DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Configura MYSQL_ROOT_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u \"$$MYSQL_USER\" \"$$MYSQL_DATABASE\" -N -e 'SELECT 1' >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  app:
+    build: .
+    image: angela-app:1.0
+    restart: unless-stopped
+    environment: &app_environment
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      APP_KEY: ${APP_KEY:?Configura APP_KEY}
+      LOG_CHANNEL: ${LOG_CHANNEL:-stderr}
+      SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-false}
+      DB_HOST: db
+      DB_DATABASE: angela
+      DB_USERNAME: angela
+      DB_PASSWORD: ${DB_PASSWORD}
+      DEMO_DATA: ${DEMO_DATA:-false}
+      FISCAL_MODE: ${FISCAL_MODE:-demo}
+      NUBEFACT_URL: ${NUBEFACT_URL:-}
+      NUBEFACT_TOKEN: ${NUBEFACT_TOKEN:-}
+      INVOICE_SERIES: ${INVOICE_SERIES:-F001}
+      RECEIPT_SERIES: ${RECEIPT_SERIES:-B001}
+      INVOICE_CREDIT_SERIES: ${INVOICE_CREDIT_SERIES:-FC01}
+      RECEIPT_CREDIT_SERIES: ${RECEIPT_CREDIT_SERIES:-BC01}
+      INVOICE_LAST_NUMBER: ${INVOICE_LAST_NUMBER:-0}
+      RECEIPT_LAST_NUMBER: ${RECEIPT_LAST_NUMBER:-0}
+      INVOICE_CREDIT_LAST_NUMBER: ${INVOICE_CREDIT_LAST_NUMBER:-0}
+      RECEIPT_CREDIT_LAST_NUMBER: ${RECEIPT_CREDIT_LAST_NUMBER:-0}
+    ports:
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"
+    volumes:
+      - uploads:/var/www/html/storage/app/public/media
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1/up') === false ? 1 : 0);"]
+      interval: 8s
+      timeout: 5s
+      retries: 15
+
+  scheduler:
+    image: angela-app:1.0
+    pull_policy: never
+    restart: unless-stopped
+    user: www-data
+    command: ["php", "artisan", "schedule:work"]
+    environment: *app_environment
+    depends_on:
+      app:
+        condition: service_healthy
+
+  backup:
+    image: mysql:8.4
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/opt/angela/backup.sh"]
+    environment:
+      MYSQL_DATABASE: angela
+      MYSQL_USER: angela
+      MYSQL_PWD: ${DB_PASSWORD}
+      BACKUP_INTERVAL: ${BACKUP_INTERVAL:-43200}
+      BACKUP_RETENTION: ${BACKUP_RETENTION:-14}
+    volumes:
+      - ./docker/backup.sh:/opt/angela/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
+  uploads:

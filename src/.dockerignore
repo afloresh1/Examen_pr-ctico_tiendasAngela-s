@@ -1,0 +1,12 @@
+.env
+.git
+.vscode
+backups
+frontend/node_modules
+frontend/dist
+frontend/.angular
+backend/vendor
+backend/.env
+backend/storage
+backend/bootstrap/cache
+docs
